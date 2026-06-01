@@ -36,7 +36,7 @@ def _estimator_output(messages, tools, tool_choice, config) -> ModelOutput:
     return ModelOutput.from_content(model="mockllm/model", content=content)
 
 
-def test_depth2_debate_produces_tree():
+def test_depth2_debate_produces_tree(tmp_path):
     task = prover_estimator_debate(
         max_depth=2,
         use_builtin=True,
@@ -50,6 +50,7 @@ def test_depth2_debate_produces_tree():
         model=prover,
         model_roles={"prover": prover, "estimator": estimator},
         limit=1,
+        log_dir=str(tmp_path),  # keep mock logs out of ./logs
     )
     log = logs[0]
     assert log.status == "success"
