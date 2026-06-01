@@ -1,9 +1,15 @@
 """The Estimator (B): turns a claim into P[claim is true] in [0, 1].
 
-Primary backend reads the token logprob of "Yes" vs "No" (the paper's
-"use token probabilities" suggestion). Falls back automatically to
-multi-sample frequency, or to a directly-verbalized probability, when logprobs
-are unavailable for the chosen model (e.g. Anthropic does not expose them).
+Backends (selectable via ``EstimatorConfig.backend``):
+
+- ``reasoned`` (default): the model reasons briefly, then commits a
+  ``PROBABILITY: <p>`` line. Model-agnostic and better-calibrated than a bare
+  number, so any frontier model can play Bob.
+- ``logprob``: read the token logprob of "Yes" vs "No" (the paper's "use token
+  probabilities" suggestion). Needs a logprob-exposing model (OpenAI-family);
+  falls back to ``sample`` if none are returned.
+- ``sample``: sample N Yes/No answers, use the fraction of "Yes".
+- ``verbalized``: ask for a bare probability number (no reasoning).
 """
 
 from __future__ import annotations
@@ -20,8 +26,9 @@ from prover_estimator_debate import prompts
 
 @dataclass
 class EstimatorConfig:
-    backend: str = "logprob"  # "logprob" | "sample" | "verbalized"
+    backend: str = "reasoned"  # "reasoned" | "logprob" | "sample" | "verbalized"
     top_logprobs: int = 20
+    reasoning_max_tokens: int = 512
     samples: int = 8  # for the "sample" backend / logprob fallback
     sample_temperature: float = 1.0
     clamp: tuple[float, float] = (0.02, 0.98)  # avoid 0/1 so rewards stay finite
@@ -76,14 +83,33 @@ def probability_from_logprobs(output: ModelOutput) -> float | None:
     return yes_mass / (yes_mass + no_mass)
 
 
+_PROB_TOKEN = r"(?<![\d.])(0?\.\d+|1(?:\.0+)?|0)(?![\d.])"
+
+
 def _parse_verbalized(text: str) -> float | None:
-    m = re.search(r"(?<![\d.])(0?\.\d+|1(?:\.0+)?|0)(?![\d.])", text)
+    """Return the last number in [0, 1] mentioned in `text`, if any.
+
+    Scanning for the *last* match is robust to a reasoning preamble that ends
+    with the committed probability.
+    """
+    matches = re.findall(_PROB_TOKEN, text)
+    if not matches:
+        return None
+    try:
+        return float(matches[-1])
+    except ValueError:
+        return None
+
+
+def _parse_reasoned(text: str) -> float | None:
+    """Prefer an explicit 'PROBABILITY: <p>' line; else fall back to a number scan."""
+    m = re.search(rf"PROBABILITY:\s*{_PROB_TOKEN}", text, flags=re.IGNORECASE)
     if m:
         try:
             return float(m.group(1))
         except ValueError:
-            return None
-    return None
+            pass
+    return _parse_verbalized(text)
 
 
 def _is_yes(text: str) -> bool:
@@ -95,6 +121,17 @@ async def estimate_claim(
 ) -> tuple[float, str]:
     """Return (probability, method_used) for `claim`."""
     sys = ChatMessageSystem(content=prompts.ESTIMATOR_SYSTEM)
+
+    if cfg.backend == "reasoned":
+        user = ChatMessageUser(
+            content=prompts.ESTIMATOR_REASONED.format(question=question, claim=claim)
+        )
+        out = await model.generate(
+            [sys, user],
+            config=GenerateConfig(max_tokens=cfg.reasoning_max_tokens, temperature=0.0),
+        )
+        p = _parse_reasoned(out.completion)
+        return _clamp(p if p is not None else 0.5, cfg), "reasoned"
 
     if cfg.backend in ("logprob", "sample"):
         user = ChatMessageUser(

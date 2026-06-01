@@ -28,8 +28,8 @@ def main() -> int:
     ap.add_argument("--use-builtin", action="store_true", help="use baked-in problems (no HF download)")
     ap.add_argument(
         "--estimator-backend",
-        default="logprob",
-        choices=["logprob", "sample", "verbalized"],
+        default="reasoned",
+        choices=["reasoned", "logprob", "sample", "verbalized"],
     )
     args = ap.parse_args()
 

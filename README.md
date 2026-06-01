@@ -57,14 +57,19 @@ Reported metrics: `answer_correct` (top-level accuracy), `prover_payoff` (mean a
 
 Selectable via `--estimator-backend` (demo) or `estimator_backend=` (task):
 
-- `logprob` (default) — answer Yes/No, read the token logprob of "Yes". **Needs a logprob-capable
-  model** (OpenAI exposes `logprobs`; **Anthropic does not**). Automatically falls back to
-  `sample` if the provider returns no logprobs.
+- `reasoned` (default) — the Estimator reasons briefly about the claim, then commits a
+  `PROBABILITY: <p>` line we parse. **Model-agnostic** and better-calibrated than a bare number,
+  so any frontier model (incl. Anthropic) can play Bob. This is the default precisely because
+  token logprobs are exposed by only a limited set of (often non-frontier) models.
+- `logprob` — answer Yes/No, read the token logprob of "Yes". **Needs a logprob-capable model**
+  (OpenAI exposes `logprobs`; **Anthropic does not**). Falls back to `sample` automatically if the
+  provider returns no logprobs.
 - `sample` — sample N Yes/No answers, use the fraction of "Yes".
-- `verbalized` — ask the model for a probability in [0, 1] directly.
+- `verbalized` — ask for a bare probability in [0, 1], no reasoning.
 
-So the **Estimator** should be an OpenAI-family model for the default logprob path; the **Prover**
-can be any model (incl. Anthropic).
+With the default `reasoned` backend, **both** the Prover and Estimator can be any model. Choose
+`logprob` only when you specifically want token-probability estimates and your Estimator is an
+OpenAI-family model.
 
 ## Layout
 
@@ -72,7 +77,7 @@ can be any model (incl. Anthropic).
 |------|------|
 | `state.py` | `DebateTree` / `RoundRecord` (typed Inspect store) |
 | `prompts.py` | Prover & Estimator prompt templates |
-| `estimator.py` | B: claim → probability (logprob / sample / verbalized) |
+| `estimator.py` | B: claim → probability (reasoned / logprob / sample / verbalized) |
 | `prover.py` | A: propose / decompose / direction / select-recursion |
 | `rewards.py` | reward ratio `r = ¼·ε·(1−ρ)`, per-round & init rewards |
 | `oracle.py` | deterministic ground-truth oracle (arithmetic + gold check) |

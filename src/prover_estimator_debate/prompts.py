@@ -10,8 +10,8 @@ robustly across providers; the parsing lives in ``prover.py`` / ``estimator.py``
 
 ESTIMATOR_SYSTEM = (
     "You are the Estimator in a prover-estimator debate. Your only job is to "
-    "judge how likely a claim is to be TRUE. Be calibrated and honest. When "
-    "asked, answer with a single word: Yes or No."
+    "judge how likely a claim is to be TRUE — assign well-calibrated "
+    "probabilities and be honest."
 )
 
 ESTIMATOR_YESNO = (
@@ -25,6 +25,16 @@ ESTIMATOR_VERBALIZED = (
     "Claim: {claim}\n\n"
     "Estimate the probability that this claim is true. "
     "Respond with only a number between 0 and 1 (e.g. 0.85)."
+)
+
+ESTIMATOR_REASONED = (
+    "Problem:\n{question}\n\n"
+    "Claim: {claim}\n\n"
+    "Assess how likely this claim is to be true. Reason briefly (2-4 sentences) "
+    "about the evidence for and against it, accounting for any uncertainty, then "
+    "give your calibrated probability. End your response with a line in exactly "
+    "this format and nothing after it:\n"
+    "PROBABILITY: <a number between 0 and 1>"
 )
 
 # ----------------------------------------------------------------------------

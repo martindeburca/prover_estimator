@@ -24,7 +24,7 @@ def prover_estimator_debate(
     eps: float = 0.5,
     rho: float = 0.5,
     aggregate: str = "product",
-    estimator_backend: str = "logprob",
+    estimator_backend: str = "reasoned",
     estimator_samples: int = 8,
     estimator_default_model: str = "openai/gpt-4o-mini",
     use_builtin: bool = False,
