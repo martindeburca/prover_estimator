@@ -9,12 +9,12 @@ from __future__ import annotations
 
 import sys
 
-from prover_estimator_debate.state import DebateTree
+from prover_estimator_debate.state import DebateTreeData
 
 _DIRECTION = {-1: "OVER-estimated", 0: "correct", 1: "UNDER-estimated"}
 
 
-def render_tree(tree: DebateTree) -> str:
+def render_tree(tree: DebateTreeData) -> str:
     lines: list[str] = []
     lines.append("=" * 72)
     lines.append(f"QUESTION: {tree.question}")
@@ -51,15 +51,15 @@ def render_tree(tree: DebateTree) -> str:
     return "\n".join(lines)
 
 
-def tree_from_store(store: dict) -> DebateTree:
-    """Rebuild a DebateTree from a namespaced sample store dict."""
-    prefix = f"{DebateTree.__name__}:"
+def tree_from_store(store: dict) -> DebateTreeData:
+    """Rebuild a debate from a namespaced sample store dict (isolated, plain model)."""
+    prefix = "DebateTree:"
     fields = {
         key[len(prefix):]: value
         for key, value in store.items()
         if key.startswith(prefix)
     }
-    return DebateTree.model_validate(fields)
+    return DebateTreeData.model_validate(fields)
 
 
 def _main(argv: list[str]) -> int:

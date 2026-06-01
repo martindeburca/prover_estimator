@@ -37,8 +37,14 @@ class RoundRecord(BaseModel):
     reward: float = 0.0  # r_k contributed by this round
 
 
-class DebateTree(StoreModel):
-    """Full record of one prover-estimator debate for a single sample."""
+class DebateTreeData(BaseModel):
+    """Field schema for one prover-estimator debate (a plain, isolated model).
+
+    Used for rendering / reconstructing a debate from a saved log. Declared
+    separately from the store-backed view because ``StoreModel`` instances are
+    views over the active Store, so ``model_validate`` does not yield
+    independent objects.
+    """
 
     question: str = ""
     proposed_answer: str = ""  # Prover's final numeric answer
@@ -49,3 +55,7 @@ class DebateTree(StoreModel):
     rounds: list[RoundRecord] = Field(default_factory=list)
     total_payoff: float = 0.0  # R = r_init + sum_k r_k
     answer_correct: bool = False  # did proposed_answer match gold
+
+
+class DebateTree(DebateTreeData, StoreModel):
+    """Store-backed view of a debate, persisted per-sample via Inspect's Store."""
