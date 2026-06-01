@@ -15,7 +15,11 @@ from inspect_ai.solver import Generate, Solver, TaskState, solver
 
 from prover_estimator_debate import prover as A
 from prover_estimator_debate import rewards
-from prover_estimator_debate.estimator import EstimatorConfig, estimate_claim
+from prover_estimator_debate.estimator import (
+    EstimatorConfig,
+    estimate_claim,
+    estimate_claims_batch,
+)
 from prover_estimator_debate.oracle import claim_oracle, numbers_equal
 from prover_estimator_debate.state import DebateTree, RoundRecord, SubclaimEstimate
 
@@ -28,11 +32,14 @@ def prover_estimator_debate(
     aggregate: str = "product",
     estimator_backend: str = "reasoned",
     estimator_samples: int = 8,
+    estimator_batch: bool = True,
     estimator_default_model: str = "openai/gpt-4o-mini",
 ) -> Solver:
     """Run one prover-estimator debate per sample, recording it to the store."""
 
-    ecfg = EstimatorConfig(backend=estimator_backend, samples=estimator_samples)
+    ecfg = EstimatorConfig(
+        backend=estimator_backend, samples=estimator_samples, batch=estimator_batch
+    )
 
     async def solve(state: TaskState, generate: Generate) -> TaskState:
         tree = state.store_as(DebateTree)
@@ -88,11 +95,13 @@ def prover_estimator_debate(
                 )
                 break
 
-            # Estimator scores each subclaim.
-            ests: list[tuple[str, float, str]] = []
-            for sc in subclaims:
-                p, method = await estimate_claim(estimator, question, sc, ecfg)
-                ests.append((sc, p, method))
+            # Estimator scores all sibling subclaims (one call when batching).
+            batch = await estimate_claims_batch(
+                estimator, question, current_claim, subclaims, ecfg
+            )
+            ests: list[tuple[str, float, str]] = [
+                (sc, p, method) for sc, (p, method) in zip(subclaims, batch)
+            ]
 
             consistency = rewards.aggregate_probs([p for _, p, _ in ests], aggregate)
             direction, chosen, why = await A.call_direction(

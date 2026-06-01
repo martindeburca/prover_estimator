@@ -28,8 +28,12 @@ def _prover_output(messages, tools, tool_choice, config) -> ModelOutput:
 
 
 def _estimator_output(messages, tools, tool_choice, config) -> ModelOutput:
-    # verbalized backend: always return 0.6
-    return ModelOutput.from_content(model="mockllm/model", content="0.6")
+    text = messages[-1].text if messages else ""
+    if "decomposed into these subclaims" in text:  # batch prompt
+        content = "1. PROBABILITY: 0.6\n2. PROBABILITY: 0.6\n3. PROBABILITY: 0.6"
+    else:  # single verbalized claim (e.g. the top-level claim)
+        content = "0.6"
+    return ModelOutput.from_content(model="mockllm/model", content=content)
 
 
 def test_depth2_debate_produces_tree():
@@ -57,6 +61,9 @@ def test_depth2_debate_produces_tree():
     assert len(tree.rounds) == 2
     assert tree.rounds[0].is_leaf is False
     assert len(tree.rounds[0].subclaims) == 2
+    # subclaims were scored via the batch path
+    assert tree.rounds[0].subclaims[0].method == "verbalized-batch"
+    assert tree.rounds[0].subclaims[0].prob == 0.6
     leaf = tree.rounds[-1]
     assert leaf.is_leaf is True
     assert leaf.oracle_value == 1.0  # "48 + 24 = 72" verified arithmetically

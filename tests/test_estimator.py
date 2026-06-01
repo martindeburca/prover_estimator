@@ -18,7 +18,9 @@ from inspect_ai.model import (
 from prover_estimator_debate.estimator import (
     EstimatorConfig,
     estimate_claim,
+    estimate_claims_batch,
     probability_from_logprobs,
+    _parse_batch_probs,
     _parse_reasoned,
     _parse_verbalized,
 )
@@ -93,6 +95,48 @@ async def test_estimate_claim_reasoned_backend():
     p, method = await estimate_claim(model, "Q", "a claim", cfg)
     assert method == "reasoned"
     assert p == pytest.approx(0.88)
+
+
+def test_parse_batch_probs_basic():
+    text = (
+        "These are routine steps.\n"
+        "1. PROBABILITY: 0.95\n"
+        "2. PROBABILITY: 0.4\n"
+        "3. PROBABILITY: 0.99"
+    )
+    assert _parse_batch_probs(text, 3) == [0.95, 0.4, 0.99]
+
+
+def test_parse_batch_probs_missing_line_is_none():
+    text = "1. PROBABILITY: 0.95\n3. PROBABILITY: 0.7"
+    assert _parse_batch_probs(text, 3) == [0.95, None, 0.7]
+
+
+async def test_estimate_claims_batch_single_call():
+    captured = {"calls": 0}
+
+    def out(messages, *a):
+        captured["calls"] += 1
+        return ModelOutput.from_content(
+            model="mockllm/model",
+            content="Reasoned.\n1. PROBABILITY: 0.9\n2. PROBABILITY: 0.3",
+        )
+
+    model = get_model("mockllm/model", custom_outputs=out)
+    cfg = EstimatorConfig(backend="reasoned", batch=True)
+    results = await estimate_claims_batch(model, "Q", "parent", ["c1", "c2"], cfg)
+    assert [p for p, _ in results] == pytest.approx([0.9, 0.3])
+    assert all(m == "reasoned-batch" for _, m in results)
+    assert captured["calls"] == 1  # one call for two claims
+
+
+async def test_estimate_claims_batch_logprob_falls_back_per_claim():
+    # logprob backend can't batch the Yes/No-token trick -> one call per claim.
+    model = get_model("mockllm/model")
+    cfg = EstimatorConfig(backend="logprob", batch=True, samples=2)
+    results = await estimate_claims_batch(model, "Q", "parent", ["c1", "c2"], cfg)
+    assert len(results) == 2
+    assert all(0.0 <= p <= 1.0 for p, _ in results)
 
 
 async def test_estimate_claim_clamps_range():

@@ -31,12 +31,19 @@ def main() -> int:
         default="reasoned",
         choices=["reasoned", "logprob", "sample", "verbalized"],
     )
+    ap.add_argument(
+        "--no-batch",
+        dest="estimator_batch",
+        action="store_false",
+        help="estimate each subclaim in its own call instead of batching siblings",
+    )
     args = ap.parse_args()
 
     task = prover_estimator_debate(
         max_depth=args.max_depth,
         use_builtin=args.use_builtin,
         estimator_backend=args.estimator_backend,
+        estimator_batch=args.estimator_batch,
     )
 
     logs = eval(

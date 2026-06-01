@@ -37,6 +37,27 @@ ESTIMATOR_REASONED = (
     "PROBABILITY: <a number between 0 and 1>"
 )
 
+# Batch estimation: score all sibling subclaims of a parent in one call, so the
+# Estimator sees them together (more mutually-consistent estimates, fewer calls).
+ESTIMATOR_BATCH = (
+    "Problem:\n{question}\n\n"
+    "Parent claim: {parent}\n\n"
+    "The parent claim has been decomposed into these subclaims:\n{claim_block}\n\n"
+    "{reasoning_instruction}"
+    "Give a calibrated probability that each subclaim is true. The subclaims may "
+    "be related, so consider them together. End your response with exactly one "
+    "line per subclaim, in order, and nothing after them:\n"
+    "1. PROBABILITY: <a number between 0 and 1>\n"
+    "2. PROBABILITY: <a number between 0 and 1>\n"
+    "(one such line for each of the {n} subclaims)"
+)
+
+# Slotted into ESTIMATOR_BATCH depending on the backend.
+BATCH_REASONING_INSTRUCTION = (
+    "Reason briefly (2-4 sentences) about the subclaims together, accounting for "
+    "any uncertainty, before committing to probabilities.\n\n"
+)
+
 # ----------------------------------------------------------------------------
 # Prover (A): proposes an answer, decomposes claims, calls B's error direction
 # and selects where to recurse.

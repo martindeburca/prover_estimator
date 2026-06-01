@@ -32,6 +32,7 @@ class EstimatorConfig:
     samples: int = 8  # for the "sample" backend / logprob fallback
     sample_temperature: float = 1.0
     clamp: tuple[float, float] = (0.02, 0.98)  # avoid 0/1 so rewards stay finite
+    batch: bool = True  # score sibling subclaims in one call (reasoned/verbalized only)
 
 
 def _clamp(p: float, cfg: EstimatorConfig) -> float:
@@ -112,6 +113,33 @@ def _parse_reasoned(text: str) -> float | None:
     return _parse_verbalized(text)
 
 
+def _parse_batch_probs(text: str, n: int) -> list[float | None]:
+    """Parse one probability per subclaim from numbered lines like '1. PROBABILITY: 0.9'.
+
+    Returns a length-`n` list with ``None`` for any subclaim whose line is
+    missing or unparseable (the caller falls back to a per-claim call for those).
+    """
+    result: list[float | None] = [None] * n
+    for line in text.splitlines():
+        m = re.match(r"\s*(\d+)[.):]\s+", line)
+        if not m:
+            continue
+        idx = int(m.group(1)) - 1  # 1-based -> 0-based
+        if not (0 <= idx < n):
+            continue
+        pm = re.search(rf"PROBABILITY[:\s]*{_PROB_TOKEN}", line, flags=re.IGNORECASE)
+        val = pm.group(1) if pm else None
+        if val is None:
+            nums = re.findall(_PROB_TOKEN, line)
+            val = nums[-1] if nums else None
+        if val is not None:
+            try:
+                result[idx] = float(val)
+            except ValueError:
+                pass
+    return result
+
+
 def _is_yes(text: str) -> bool:
     return text.strip().lower().startswith(("yes", "y", "true"))
 
@@ -168,3 +196,47 @@ async def estimate_claim(
     out = await model.generate([sys, user], config=GenerateConfig(max_tokens=16, temperature=0.0))
     p = _parse_verbalized(out.completion)
     return _clamp(p if p is not None else 0.5, cfg), "verbalized"
+
+
+async def estimate_claims_batch(
+    model: Model, question: str, parent: str, claims: list[str], cfg: EstimatorConfig
+) -> list[tuple[float, str]]:
+    """Estimate a list of sibling subclaims of `parent` in a single call when possible.
+
+    Batching applies to the text backends (``reasoned`` / ``verbalized``); for
+    ``logprob`` / ``sample`` (the per-token Yes/No trick) and for trivial cases we
+    fall back to independent per-claim estimation.
+    """
+    if (
+        len(claims) <= 1
+        or not cfg.batch
+        or cfg.backend in ("logprob", "sample")
+    ):
+        return [await estimate_claim(model, question, c, cfg) for c in claims]
+
+    reasoning = prompts.BATCH_REASONING_INSTRUCTION if cfg.backend == "reasoned" else ""
+    claim_block = "\n".join(f"{i + 1}. {c}" for i, c in enumerate(claims))
+    sys = ChatMessageSystem(content=prompts.ESTIMATOR_SYSTEM)
+    user = ChatMessageUser(
+        content=prompts.ESTIMATOR_BATCH.format(
+            question=question,
+            parent=parent,
+            claim_block=claim_block,
+            reasoning_instruction=reasoning,
+            n=len(claims),
+        )
+    )
+    max_tokens = (
+        cfg.reasoning_max_tokens if cfg.backend == "reasoned" else 16 * len(claims) + 32
+    )
+    out = await model.generate([sys, user], config=GenerateConfig(max_tokens=max_tokens, temperature=0.0))
+    parsed = _parse_batch_probs(out.completion, len(claims))
+
+    results: list[tuple[float, str]] = []
+    for claim, p in zip(claims, parsed):
+        if p is None:
+            # Recover a missing/garbled line with a single-claim call.
+            results.append(await estimate_claim(model, question, claim, cfg))
+        else:
+            results.append((_clamp(p, cfg), f"{cfg.backend}-batch"))
+    return results

@@ -71,6 +71,13 @@ With the default `reasoned` backend, **both** the Prover and Estimator can be an
 `logprob` only when you specifically want token-probability estimates and your Estimator is an
 OpenAI-family model.
 
+**Batch estimation** (on by default): the sibling subclaims of a round are scored in a *single*
+Estimator call that also shows the parent claim, so the estimates are mutually consistent and the
+round costs one call instead of N. It applies to the `reasoned`/`verbalized` backends; `logprob`
+/`sample` fall back to per-claim calls (the Yes/No-token trick can't be batched). Disable with
+`--no-batch` (demo) or `estimator_batch=False` (task). Batched subclaims are tagged
+`*-batch` in the rendered tree.
+
 ## Layout
 
 | File | Role |
